@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "personal-youtube-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-27",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Personal settings live in Cloudflare, not in Git. See README.md.
+  "keep_vars": true,
+  // No id: Wrangler creates the namespace on the first deploy and reuses it afterwards.
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+    },
+  ],
+  "observability": {
+    "enabled": true,
+    // Invocation logs would record OAuth callback URLs, which carry authorization codes.
+    "logs": {
+      "invocation_logs": false,
+    },
+  },
+}
