@@ -164,7 +164,7 @@ test('reads every source page, skips failed sources and understands URLs held in
           }),
     ),
   );
-  assert.deepEqual(Object.keys(await c.readVideos(notebookName)).sort(), [
+  assert.deepEqual(Object.keys((await c.readSources(notebookName)).videos).sort(), [
     '12345678901',
     'abcdefghijk',
   ]);
@@ -180,7 +180,7 @@ test('fails closed on a processing video that cannot be identified', async () =>
     ),
   );
   await assert.rejects(
-    () => c.readVideos(notebookName),
+    () => c.readSources(notebookName),
     (e: unknown) => e instanceof NotebookError && e.reason === 'notebook_scan_processing',
   );
 });

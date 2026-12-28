@@ -17,6 +17,8 @@ const SOURCE_NAME = new RegExp(`^notebooks/${UUID}/sources/${UUID}$`);
 export type Notebook = { name: string; displayName?: string; createTime?: string };
 /** Video ID to source name. */
 export type NotebookVideos = Record<string, string>;
+/** count includes sources that are not videos or that failed: they use up the limit too. */
+export type NotebookSources = { videos: NotebookVideos; count: number };
 export type AddedSource = {
   url: string;
   state?: string;
@@ -147,8 +149,9 @@ export function notebookClient(
     },
 
     /** Reads every page. onRequest is called before each API request, so callers can count them. */
-    async readVideos(notebookName: string, onRequest?: () => void): Promise<NotebookVideos> {
+    async readSources(notebookName: string, onRequest?: () => void): Promise<NotebookSources> {
       const videos: NotebookVideos = {};
+      let count = 0;
       let pageToken: string | undefined;
       do {
         onRequest?.();
@@ -161,13 +164,14 @@ export function notebookClient(
             502,
           );
         }
+        count += sources.length;
         for (const source of sources) {
           const videoId = videoIdOfSource(source);
           if (videoId) videos[videoId] = source.name;
         }
         pageToken = data.nextPageToken;
       } while (pageToken);
-      return videos;
+      return { videos, count };
     },
 
     async createNotebookWithSources(title: string, videos: string[]) {

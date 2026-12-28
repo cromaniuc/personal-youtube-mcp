@@ -156,7 +156,7 @@ export async function addSources(
   indexStore: NotebookIndexStore,
 ) {
   const urls = uniqueUrls(videos);
-  const present = await client.readVideos(notebookName);
+  const { videos: present } = await client.readSources(notebookName);
   const remaining = urls.filter((url) => !present[videoIdOf(url)]);
   const alreadyPresent = urls.filter((url) => present[videoIdOf(url)]);
   if (!remaining.length) return { status: 'ALL_ALREADY_INCLUDED', notebookName, alreadyPresent };
@@ -177,9 +177,9 @@ export async function addSources(
   };
 }
 
-const uniqueUrls = (videos: string[]) => [...new Set(videos.map(canonicalYouTubeUrl))];
+export const uniqueUrls = (videos: string[]) => [...new Set(videos.map(canonicalYouTubeUrl))];
 
-function acceptedVideos(sources: AddedSource[]): NotebookVideos {
+export function acceptedVideos(sources: AddedSource[]): NotebookVideos {
   return Object.fromEntries(
     sources.flatMap(({ url, source }) => (source ? [[videoIdOf(url), source.name]] : [])),
   );

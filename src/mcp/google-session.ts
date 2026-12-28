@@ -51,6 +51,9 @@ export function googleSession(
   }
 
   return {
+    /** For operations that need only this server's storage. */
+    local: run,
+
     youtube: (operation: (client: YouTubeClient) => Promise<unknown>) =>
       run(async () => operation(youtubeClient(await accessToken(), fetcher))),
 

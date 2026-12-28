@@ -76,7 +76,7 @@ test('MCP advertises and calls channel tools with read-only annotations and boun
   );
   try {
     const listed = await client.listTools();
-    assert.equal(listed.tools.length, 15);
+    assert.equal(listed.tools.length, 19);
     for (const name of ['get_channel_details', 'get_channel_videos', 'get_recent_channel_videos']) {
       const tool = listed.tools.find((t) => t.name === name);
       assert.ok(tool);

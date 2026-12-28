@@ -1,25 +1,27 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import {
-  DEFAULT_MIN_DURATION,
-  feedBatch,
-  startFeed,
-  type FeedState,
-} from '../services/subscription-feed.ts';
+import { feedBatch, startFeed, type FeedState } from '../services/subscription-feed.ts';
 import { searchBatch, startSearch, type SearchState } from '../services/subscription-search.ts';
 import type { CursorStore } from '../storage/cursors.ts';
 import type { FeedCheckpointStore } from '../storage/feed-checkpoint.ts';
+import type { NotebookIndexStore } from '../storage/notebook-index.ts';
+import type { TopicStore } from '../storage/topics.ts';
 import { RESUMABLE_READ, WRITES } from './annotations.ts';
 import type { GoogleSession } from './google-session.ts';
 import { atLeast, continuationToken } from './schemas.ts';
 
-type Stores = { cursors: CursorStore; checkpoints: FeedCheckpointStore };
+type Stores = {
+  cursors: CursorStore;
+  checkpoints: FeedCheckpointStore;
+  topics: TopicStore;
+  index: NotebookIndexStore;
+};
 
 /** Work across all subscriptions, continued with a token when it does not fit in one call. */
 export function registerSubscriptionTools(
   server: McpServer,
   session: GoogleSession,
-  { cursors, checkpoints }: Stores,
+  { cursors, checkpoints, topics, index }: Stores,
 ): void {
   server.registerTool(
     'search_subscribed_videos',
@@ -55,10 +57,10 @@ export function registerSubscriptionTools(
     'get_subscription_feed',
     {
       description:
-        'New videos from all subscribed channels, newest first, with duration and views. Use this for "what is new in my subscriptions". Omit hours to get everything since the last completed check (24 hours the first time, 7 days at most); set hours only when the user names a period. Videos under 10 minutes are hidden by default and counted in hiddenByDuration: mention that count. Set minDurationSeconds when the user asks for another length, 0 for everything. To show videos hidden in an earlier check, pass hours reaching back to its coverage.from. Follow continuationToken until null (about one call per 38 channels), then merge the items and sort by publishedAt. checkpointSaved tells whether the next check starts from here; it stays false for a shorter period or a stricter filter. Channels that failed are listed in errors. Metadata only.',
+        'New videos from all subscribed channels, newest first, with duration and views. Use this for "what is new in my subscriptions". Omit hours to get everything since the last completed check (24 hours the first time, 7 days at most); set hours only when the user names a period. Videos under 10 minutes, or under the minimum of the topic their channel belongs to, are hidden and counted in hiddenByDuration: mention that count. Omit minDurationSeconds unless the user asks for another length; 0 shows everything. To show videos hidden in an earlier check, pass hours reaching back to its coverage.from. Follow continuationToken until null (about one call per 38 channels), then merge the items and sort by publishedAt. checkpointSaved tells whether the next check starts from here; it stays false for a shorter period or a stricter filter. topic is set when the channel belongs to a topic; without it, compare the title with list_topics and suggest a topic only when the subject clearly fits. Do not suggest videos marked tooOldForTopic. savedIn names notebooks that already have the video, from a cached index. Channels that failed are listed in errors. Metadata only.',
       inputSchema: {
         hours: atLeast(1).max(168).optional(),
-        minDurationSeconds: atLeast(0).default(DEFAULT_MIN_DURATION),
+        minDurationSeconds: atLeast(0).optional(),
         continuationToken,
       },
       annotations: WRITES,
@@ -68,7 +70,10 @@ export function registerSubscriptionTools(
         const state = continuationToken
           ? await cursors.take<FeedState>('feed', continuationToken)
           : startFeed(query, await checkpoints.load());
-        const batch = await feedBatch(client, state);
+        const batch = await feedBatch(client, state, {
+          topics: await topics.list(),
+          index: await index.load(),
+        });
         if (!batch.done) return { ...batch, continuationToken: await cursors.save('feed', state) };
         const checkpointSaved =
           state.advances && (await checkpoints.save({ at: state.before, seen: state.recent }));

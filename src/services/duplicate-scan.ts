@@ -62,7 +62,7 @@ export async function scanBatch(client: NotebookClient, state: ScanState, budget
   while (state.listed && state.pending.length && calls < budget && !allFound()) {
     const round = state.pending.slice(0, Math.min(NOTEBOOKS_PER_ROUND, budget - calls));
     await pool(round, async (name) => {
-      const videos = await client.readVideos(name, () => calls++);
+      const { videos } = await client.readSources(name, () => calls++);
       state.index[name] = {
         title: state.live.find((notebook) => notebook.name === name)?.displayName,
         at: Math.max(Date.now(), state.startedAt),

@@ -20,6 +20,7 @@ export const channelReference = z.union([
 ]);
 export const atLeast = (minimum: number) => z.number().int().min(minimum);
 
+export const topicName = z.string().trim().min(1).max(40);
 export const notebookName = z.string().regex(NOTEBOOK_NAME);
 export const notebookTitle = z.string().trim().min(1).max(500);
 export const sourceVideos = z

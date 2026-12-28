@@ -199,3 +199,37 @@ test('only a look that covers the gap moves the checkpoint', () => {
   assert.equal(old.truncated, true);
   assert.equal(old.advances, true);
 });
+
+test('topics set the minimum duration and are suggested, saved videos are marked', async () => {
+  const { client } = service(
+    3,
+    () => ({ items: [100] }),
+    () => ({ contentDetails: { duration: 'PT5M' } }),
+  );
+  const topic = {
+    name: 'Spanish',
+    channels: [{ channelId: chan(0) }],
+    maxAgeDays: 3,
+    minDurationSeconds: 180,
+    period: 'permanent' as const,
+    maxSources: 50,
+  };
+  const library = {
+    topics: [topic],
+    index: { 'notebooks/x': { title: 'Saved', at: 0, videos: { [vid(0, 0)]: 'source' } } },
+  };
+  const result = await feedBatch(client, startFeed({ hours: 168 }, null, now), library);
+  assert.equal(result.hiddenByDuration, 2);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].topic, 'Spanish');
+  assert.equal(result.items[0].tooOldForTopic, true);
+  assert.deepEqual(result.items[0].savedIn, ['Saved']);
+
+  const all = await feedBatch(
+    client,
+    startFeed({ hours: 168, minDurationSeconds: 0 }, null, now),
+    library,
+  );
+  assert.equal(all.items.length, 3);
+  assert.equal(all.items.filter((item) => 'topic' in item).length, 1);
+});

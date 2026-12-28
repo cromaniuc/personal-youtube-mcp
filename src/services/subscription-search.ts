@@ -1,4 +1,5 @@
 import { parseDuration } from '../lib/duration.ts';
+import { normalizeText } from '../lib/text.ts';
 import type { YouTubeClient } from '../youtube/client.ts';
 import { YouTubeError, isFatal } from '../youtube/errors.ts';
 import { toCount } from '../youtube/mappers.ts';
@@ -109,11 +110,11 @@ type Matcher = (title?: string, description?: string) => Match[] | undefined;
 
 /** Ignores case and diacritics. Returns undefined when the text does not satisfy the query. */
 function keywordMatcher({ keywords, match }: SearchQuery): Matcher {
-  const terms = keywords.map((keyword) => ({ keyword, term: normalize(keyword) }));
+  const terms = keywords.map((keyword) => ({ keyword, term: normalizeText(keyword) }));
   const required = match === 'all' ? terms.length : 1;
   return (title = '', description = '') => {
-    const normalizedTitle = normalize(title);
-    const normalizedDescription = normalize(description);
+    const normalizedTitle = normalizeText(title);
+    const normalizedDescription = normalizeText(description);
     const matches = terms
       .map(({ keyword, term }) => ({
         keyword,
@@ -123,10 +124,6 @@ function keywordMatcher({ keywords, match }: SearchQuery): Matcher {
       .filter(({ inTitle, inDescription }) => inTitle || inDescription);
     return matches.length >= required ? matches : undefined;
   };
-}
-
-function normalize(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 async function collectCandidates(

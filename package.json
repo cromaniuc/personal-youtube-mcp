@@ -1,6 +1,6 @@
 {
   "name": "personal-youtube-mcp",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Personal MCP server for YouTube subscriptions and NotebookLM, on Cloudflare Workers",
   "scripts": {
     "test": "node --experimental-transform-types --test tests/*.test.ts",

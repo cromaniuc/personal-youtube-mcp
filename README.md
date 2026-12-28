@@ -7,6 +7,7 @@ Ask things like:
 - "What's new in my subscriptions since last time?"
 - "Search my subscriptions for videos about Rust, at least 20 minutes long."
 - "Put these three videos in a notebook."
+- "Sort the new videos into my topics."
 
 Each person runs their own copy, with their own Google Cloud project and Cloudflare account. It uses only official Google APIs and does not download audio, video or transcripts.
 
@@ -23,6 +24,8 @@ Each person runs their own copy, with their own Google Cloud project and Cloudfl
 | `list_notebooks`, `get_notebook_sources`                      | Notebooks, their sources and processing state                                                                                         |
 | `create_notebook_with_sources`, `create_notebooks`            | One or several notebooks from YouTube videos, skipping videos you already saved                                                       |
 | `add_sources_to_notebook`                                     | Add videos to an existing notebook, or retry a failed one                                                                             |
+| `list_topics`, `save_topic`, `delete_topic`                   | Your own topics: which channels belong together, and the rules for their notebooks                                                    |
+| `add_videos_to_topic`                                         | Add videos to the current notebook of a topic, creating it when needed                                                                |
 
 ## Setup
 
@@ -88,6 +91,7 @@ Tools validate input and call one service or client method. Services hold the ru
 
 - **Feed:** each call reads up to 38 upload pages, because Workers Free allows 50 external requests per call. Longer lists continue with a token. The time of the last completed check is kept in KV.
 - **Duplicates:** an index in KV records which videos are in which notebook, because Google allows 60 reads per minute per user. New and older entries are refreshed on each import, and matches are confirmed live. A source added by hand can be missed for up to 72 hours; pass `fullRescan` to check everything.
+- **Topics:** a topic groups channels and sets a maximum video age, a minimum duration and whether it gets a new notebook every month or keeps one. Topics are data in KV, never in the code. Their notebooks are found by title, such as `Investing 2027-01` or `Investing 2027-01 (2)`, so renaming one detaches it. Channels with mixed subjects belong to no topic; the assistant sorts their videos by title and description.
 - **Writes:** nothing is created until the duplicate check completes, and uncertain writes are never retried automatically.
 
 ## Security

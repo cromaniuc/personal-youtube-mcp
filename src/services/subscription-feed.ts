@@ -1,6 +1,8 @@
 import { parseDuration } from '../lib/duration.ts';
 import { pool } from '../lib/pool.ts';
 import type { FeedCheckpoint } from '../storage/feed-checkpoint.ts';
+import type { NotebookIndex } from '../storage/notebook-index.ts';
+import type { Topic } from '../storage/topics.ts';
 import type { YouTubeClient } from '../youtube/client.ts';
 import { YouTubeError, isFatal } from '../youtube/errors.ts';
 import { watchUrl } from '../youtube/mappers.ts';
@@ -10,6 +12,7 @@ import {
   type ChannelFailure,
   type SubscriptionQueue,
 } from './subscription-queue.ts';
+import { findTopic, isTooOld } from './topics.ts';
 
 export const DEFAULT_MIN_DURATION = 600;
 const HOUR = 3600000;
@@ -27,7 +30,10 @@ const SUBSCRIPTION_PAGES_PER_BATCH = 2;
 const DETAIL_PAGES_PER_BATCH = 5;
 const DETAIL_PAGE_SIZE = 50;
 
-/** Without hours, the feed starts from the last completed check. */
+/**
+ * Without hours, the feed starts from the last completed check. Without a duration, each topic's
+ * own minimum applies to its channels and the default to all others.
+ */
 export type FeedQuery = { hours?: number; minDurationSeconds?: number };
 
 export type FeedState = SubscriptionQueue & {
@@ -45,7 +51,10 @@ export type FeedState = SubscriptionQueue & {
   channelsCompleted: number;
 };
 
-type FoundVideo = { title?: string; channel?: string; publishedAt: string };
+type FoundVideo = { title?: string; channel?: string; channelId: string; publishedAt: string };
+
+/** What the owner has set up and saved, used to annotate the feed. */
+export type FeedLibrary = { topics: Topic[]; index: NotebookIndex };
 
 export function startFeed(
   query: FeedQuery,
@@ -84,23 +93,30 @@ function feedStart(hours: number | undefined, lastCheck: number | undefined, now
 export async function feedBatch(
   client: YouTubeClient,
   state: FeedState,
-  maxPages = UPLOAD_PAGES_PER_BATCH,
+  { topics, index }: FeedLibrary = { topics: [], index: {} },
 ) {
-  const { found, errors } = await collectUploads(client, state, maxPages);
+  const { found, errors } = await collectUploads(client, state, UPLOAD_PAGES_PER_BATCH);
   rememberRecent(state, found);
   for (const id of state.seen) found.delete(id);
 
-  const minDurationSeconds = state.query.minDurationSeconds ?? DEFAULT_MIN_DURATION;
   const videos = await withDetails(client, found);
-  const items = videos.filter(
-    ({ durationSeconds }) => durationSeconds === undefined || durationSeconds >= minDurationSeconds,
-  );
+  const items = videos
+    .filter(({ durationSeconds, channelId }) => {
+      const topicMinimum = findTopic(topics, channelId)?.minDurationSeconds;
+      const minimum = state.query.minDurationSeconds ?? topicMinimum ?? DEFAULT_MIN_DURATION;
+      return durationSeconds === undefined || durationSeconds >= minimum;
+    })
+    .map((video) => ({
+      ...video,
+      ...topicSuggestion(topics, video, Date.parse(state.before)),
+      savedIn: notebooksWith(index, video.videoId),
+    }));
   items.sort(
     (a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.videoId.localeCompare(b.videoId),
   );
   return {
     items,
-    minDurationSeconds,
+    minDurationSeconds: state.query.minDurationSeconds ?? DEFAULT_MIN_DURATION,
     hiddenByDuration: videos.length - items.length,
     previousCheck: state.previousCheck,
     truncatedTo7Days: state.truncated || undefined,
@@ -112,6 +128,20 @@ export async function feedBatch(
     },
     errors,
   };
+}
+
+function topicSuggestion(topics: Topic[], video: FoundVideo, now: number) {
+  const topic = findTopic(topics, video.channelId);
+  if (!topic) return {};
+  return {
+    topic: topic.name,
+    tooOldForTopic: isTooOld(topic, video.publishedAt, now) || undefined,
+  };
+}
+
+function notebooksWith(index: NotebookIndex, videoId: string): string[] | undefined {
+  const notebooks = Object.entries(index).filter(([, { videos }]) => videos[videoId]);
+  return notebooks.length ? notebooks.map(([name, { title }]) => title ?? name) : undefined;
 }
 
 async function collectUploads(client: YouTubeClient, state: FeedState, maxPages: number) {
@@ -145,7 +175,7 @@ async function collectUploads(client: YouTubeClient, state: FeedState, maxPages:
       }
       for (const { id, title, publishedAt } of page.items) {
         if (id && publishedAt && publishedAt >= state.after && publishedAt <= state.before) {
-          found.set(id, { title, channel: channel.title, publishedAt });
+          found.set(id, { title, channel: channel.title, channelId: channel.id, publishedAt });
         }
       }
       const reachedOlder =

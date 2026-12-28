@@ -1,6 +1,6 @@
 import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 
 export type GoogleCredentials = { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECRET: string };
 
